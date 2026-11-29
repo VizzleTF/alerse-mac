@@ -3,8 +3,10 @@
 
 Injects the patches of the alerse submodule into ungoogled-chromium-macos'
 patch series, alerse/flags.gn into its GN flags and a step that copies
-alerse/src and alerse/branding over the source tree after patching, runs the upstream
-build.sh with ad-hoc signing, then restores the submodule. Extra arguments go
+alerse/src and alerse/branding over the source tree after patching, builds Alerse's
+translation library (alerse/translate_kit) and copies it into the source tree
+before gn gen, runs the upstream build.sh with ad-hoc signing,
+then restores the submodule. Extra arguments go
 to the upstream build.sh (for example `-d` to reuse the downloaded sources).
 
   --fast   a quicker local build: no LTO, PGO or debug symbols
@@ -41,6 +43,14 @@ BRANDING_ANCHOR = 'python3 "$_main_repo/utils/domain_substitution.py"'
 BRANDING_STEP = ('cp -R {sources}/. "$_src_dir/"\n'
                  'cp -R {branding}/. "$_src_dir/"\n'
                  'python3 {rename} "$_src_dir"\n')
+
+# Alerse's translation library, built once outside GN. chrome/BUILD.gn bundles
+# it from third_party/alerse_translate_kit, where this step puts it before
+# gn gen checks it.
+TRANSLATE_KIT = ROOT / 'translate_kit_build' / 'alerse_translate_kit.dylib'
+GN_GEN_ANCHOR = './out/Default/gn gen out/Default --fail-on-unused-args'
+TRANSLATE_KIT_STEP = ('mkdir -p "$_src_dir/third_party/alerse_translate_kit"\n'
+                      'cp {dylib} "$_src_dir/third_party/alerse_translate_kit/"\n')
 
 # depot_tools needs Python 3.13 or older; Homebrew's python3 may be newer.
 PYTHON = '/opt/homebrew/bin/python3.13'
@@ -80,6 +90,14 @@ def check_clean(upstream, paths):
     if changed:
         sys.exit(f'{upstream.name} has changes an interrupted build left:\n{changed}\n'
                  f'Restore them: git -C {upstream} checkout -- {" ".join(relative)}')
+
+
+def build_translate_kit(env):
+    script = CORE / 'translate_kit' / 'build_macos.py'
+    if TRANSLATE_KIT.exists():
+        return
+    subprocess.run([PYTHON, str(script), str(TRANSLATE_KIT.parent), str(TRANSLATE_KIT)],
+                   env=env, check=True)
 
 
 def main():
@@ -123,6 +141,13 @@ def main():
             os.symlink(PYTHON, Path(shims) / 'python3')
             env = dict(os.environ)
             env['PATH'] = os.pathsep.join([shims, '/opt/homebrew/bin', env.get('PATH', '')])
+            build_translate_kit(env)
+            text = upstream_build.read_text(encoding='utf-8')
+            if text.count(GN_GEN_ANCHOR) != 1:
+                sys.exit('upstream build.sh changed: cannot add the translation library')
+            step = TRANSLATE_KIT_STEP.format(dylib=shlex.quote(str(TRANSLATE_KIT)))
+            upstream_build.write_text(text.replace(GN_GEN_ANCHOR, step + GN_GEN_ANCHOR, 1),
+                                      encoding='utf-8')
             env.setdefault('MACOS_AD_HOC_SIGNING', '1')
             cmd = ['./build.sh', *args]
             return subprocess.run(cmd, cwd=UPSTREAM, env=env, check=False).returncode
