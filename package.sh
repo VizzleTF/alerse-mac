@@ -51,6 +51,13 @@ sed -e 's/Chromium/Alerse/g' \
 # @executable_path install name, which macOS refuses in a process signed with
 # "restrict": they crashed at launch and took the GPU process with them.
 sed -i "" -e "/(Aperitif/s/--options restrict,/--options /" "$script"
+# Since the core's 158 series the main executable links libaperitif.dylib the
+# same way, and dyld refused it at launch.
+sed -i "" -e '/^ *sign .*"\$_app"$/s/--options restrict,/--options /' "$script"
+if [ "$(grep -c '^ *sign .*"\$_app"$' "$script")" -ne 2 ] || grep '^ *sign .*"\$_app"$' "$script" | grep -q restrict; then
+  echo "package.sh: the main app's sign lines changed upstream; update package.sh" >&2
+  exit 1
+fi
 # Fail rather than sign differently when the upstream script changes.
 if grep -q 'library,' "$script" || grep -q '\$_root_dir/entitlements' "$script" ||
    [ "$(grep -c 'ALERSE_ENTITLEMENTS/library.plist' "$script")" -lt 7 ]; then
