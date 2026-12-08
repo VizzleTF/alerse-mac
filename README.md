@@ -51,6 +51,24 @@ newer release is out, the Alerse menu of the menu bar shows Update Available...,
 opens its page; it counts pre-releases too, since every macOS build is one for now.
 Import from Another Browser is in the app menu from 0.1.7.
 
+## Use with Claude
+
+The app carries `alerse-mcp`, the stdio bridge to Alerse's built-in MCP server
+([ADR-0004](https://github.com/VizzleTF/alerse/blob/main/docs/adr/0004-agent-mcp.md)).
+
+1. Turn on Agents in Alerse's settings (General) and restart Alerse.
+2. Register it in Claude Code:
+   ```sh
+   claude mcp add -s user alerse -- /Applications/Alerse.app/Contents/MacOS/alerse-mcp
+   ```
+   For Claude Desktop, add it to `claude_desktop_config.json`:
+   ```json
+   { "mcpServers": { "alerse": { "command": "/Applications/Alerse.app/Contents/MacOS/alerse-mcp" } } }
+   ```
+3. The first tool call shows a dialog in Alerse asking to allow the client.
+
+`alerse-mcp` starts Alerse in the background when it is not running.
+
 ## Build from source
 
 ### Requirements
@@ -58,7 +76,7 @@ Import from Another Browser is in the app menu from 0.1.7.
 - Apple Silicon Mac, about 150 GB of free disk space
 - Xcode, and the Command Line Tools with macOS SDK 26.5
   (`/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk`)
-- `brew install python@3.13 ninja coreutils readline node esbuild typescript`
+- `brew install python@3.13 ninja coreutils readline node esbuild typescript go`
 - `/opt/homebrew/bin/python3.13 -m pip install --break-system-packages PySocks httplib2`
 - `xcodebuild -downloadComponent MetalToolchain`
 
@@ -94,7 +112,8 @@ block, with `mac_sdk_path = "//out/Release/sdk/selected_macos_sdk"` (a link to S
 OUT_DIR=out/Release ./package.sh v0.1.8  # an official build in out/Release
 ```
 
-Signs the app and writes
+Builds `alerse/tools/alerse-mcp` with Go into `Alerse.app/Contents/MacOS/alerse-mcp`,
+signs the app and writes
 `ungoogled-chromium-macos/build/alerse_v0.1.8_macos_arm64.dmg`. The bundles keep the
 hardened runtime, but without a Developer ID library validation would reject the
 framework (the Team IDs differ), so they are signed without the `library` option and

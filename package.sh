@@ -15,6 +15,12 @@ UPSTREAM=$ROOT/ungoogled-chromium-macos
 VERSION=${1:-$(cat "$UPSTREAM/ungoogled-chromium/chromium_version.txt")}
 DMG=$UPSTREAM/build/alerse_${VERSION}_macos_$(uname -m).dmg
 OUT_DIR=${OUT_DIR:-out/Default}
+APP=$UPSTREAM/build/src/$OUT_DIR/Alerse.app
+
+# The MCP shim (alerse/tools/alerse-mcp) goes next to the browser's executable,
+# so MCP clients find it at a fixed path in the app.
+(cd "$ROOT/alerse/tools/alerse-mcp" &&
+  GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags=-s -o "$APP/Contents/MacOS/alerse-mcp" .)
 
 # Without a Developer ID, library validation rejects the ad hoc signed
 # framework: the Team IDs differ. The bundles keep the hardened runtime and
@@ -56,6 +62,14 @@ sed -i "" -e "/(Aperitif/s/--options restrict,/--options /" "$script"
 sed -i "" -e '/^ *sign .*"\$_app"$/s/--options restrict,/--options /' "$script"
 if [ "$(grep -c '^ *sign .*"\$_app"$' "$script")" -ne 2 ] || grep '^ *sign .*"\$_app"$' "$script" | grep -q restrict; then
   echo "package.sh: the main app's sign lines changed upstream; update package.sh" >&2
+  exit 1
+fi
+# Nested code in Contents/MacOS has to be signed before the app is sealed.
+sed -i "" -e '/^sign .*"\$_helpers\/web_app_shortcut_copier"$/a\
+sign --identifier alerse-mcp --options runtime "$_app/Contents/MacOS/alerse-mcp"
+' "$script"
+if [ "$(grep -c 'MacOS/alerse-mcp"$' "$script")" -ne 1 ]; then
+  echo "package.sh: could not add the alerse-mcp sign line; update package.sh" >&2
   exit 1
 fi
 # Fail rather than sign differently when the upstream script changes.
