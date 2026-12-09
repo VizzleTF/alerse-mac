@@ -67,6 +67,10 @@ symbol_level=0
 blink_symbol_level=0
 enable_precompiled_headers=false
 disable_fieldtrial_testing_config=true
+# Chromium turns DCHECKs on in a non-official build, and some of upstream's
+# fire on ordinary pages (media playback aborted its renderer); releases
+# have them off.
+dcheck_always_on=false
 """
 
 
